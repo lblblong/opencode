@@ -1192,6 +1192,106 @@ fn applies_claude_5_1_thinking_block_binding_and_honors_overrides() {
             "anthropic_beta": ["thinking-display-titles-2026-12-01"]
         })
     );
+
+    // thinking-display-updates-2026-08-18 is emitted only when display is "updates"
+    let updates_56 = client
+        .compile_request(
+            &Request::prompt(test_model("global.anthropic.claude-opus-5-6"), "Hi")
+                .provider_options(
+                    BedrockConverseOptions::new()
+                        .thinking(BedrockThinking::adaptive_display("updates")),
+                )
+                .cache(CachePolicy::None),
+        )
+        .unwrap()
+        .body;
+    assert_eq!(
+        updates_56["additionalModelRequestFields"],
+        json!({
+            "thinking": { "type": "adaptive", "display": "updates", "block_binding": binding },
+            "anthropic_beta": [THINKING_BINDING_BETA, "thinking-display-updates-2026-08-18"]
+        })
+    );
+    let updates_48 = client
+        .compile_request(
+            &Request::prompt(test_model("global.anthropic.claude-opus-4-8"), "Hi")
+                .provider_options(
+                    BedrockConverseOptions::new()
+                        .thinking(BedrockThinking::adaptive_display("updates")),
+                )
+                .cache(CachePolicy::None),
+        )
+        .unwrap()
+        .body;
+    assert_eq!(
+        updates_48["additionalModelRequestFields"],
+        json!({
+            "thinking": { "type": "adaptive", "display": "updates" },
+            "anthropic_beta": ["thinking-display-updates-2026-08-18"]
+        })
+    );
+
+    // http.body anthropic_beta merges and deduplicates with required betas without merging other arrays
+    let overlay_merged = client
+        .compile_request(
+            &Request::prompt(test_model("global.anthropic.claude-opus-5-6"), "Hi")
+                .stop(["ORIGINAL"])
+                .provider_options(
+                    BedrockConverseOptions::new()
+                        .thinking(BedrockThinking::adaptive_display("updates")),
+                )
+                .http(HttpOptions::default().body(json!({
+                    "inferenceConfig": { "stopSequences": ["OVERRIDE"] },
+                    "additionalModelRequestFields": {
+                        "anthropic_beta": ["context-1m-2025-08-07", THINKING_BINDING_BETA]
+                    }
+                })))
+                .cache(CachePolicy::None),
+        )
+        .unwrap();
+    assert_eq!(
+        overlay_merged.body["additionalModelRequestFields"],
+        json!({
+            "thinking": { "type": "adaptive", "display": "updates", "block_binding": binding },
+            "anthropic_beta": [
+                "context-1m-2025-08-07",
+                THINKING_BINDING_BETA,
+                "thinking-display-updates-2026-08-18"
+            ]
+        })
+    );
+    assert_eq!(
+        overlay_merged.body["inferenceConfig"]["stopSequences"],
+        json!(["OVERRIDE"])
+    );
+    let wire: Value =
+        serde_json::from_slice(overlay_merged.http_request.body.as_deref().unwrap()).unwrap();
+    assert_eq!(
+        wire["additionalModelRequestFields"]["anthropic_beta"],
+        overlay_merged.body["additionalModelRequestFields"]["anthropic_beta"]
+    );
+
+    // Disabled thinking in http.body keeps only caller anthropic_beta entries
+    let overlay_disabled = client
+        .compile_request(
+            &Request::prompt(test_model("global.anthropic.claude-opus-5-6"), "Hi")
+                .http(HttpOptions::default().body(json!({
+                    "additionalModelRequestFields": {
+                        "thinking": { "type": "disabled" },
+                        "anthropic_beta": ["context-1m-2025-08-07"]
+                    }
+                })))
+                .cache(CachePolicy::None),
+        )
+        .unwrap()
+        .body;
+    assert_eq!(
+        overlay_disabled["additionalModelRequestFields"],
+        json!({
+            "thinking": { "type": "disabled" },
+            "anthropic_beta": ["context-1m-2025-08-07"]
+        })
+    );
 }
 
 #[test]

@@ -4,6 +4,7 @@ import { ai, type LanguageModel, type GenerationOptionsFields } from "../../src/
 import { compileRequest } from "../../src/route/client.js"
 import { AmazonBedrock } from "../../src/providers/amazon-bedrock.js"
 import { it } from "../lib/effect.js"
+import { dynamicResponse } from "../lib/http.js"
 import { languageModel } from "../lib/model.js"
 
 const binding = { prefix_mismatch_behavior: "drop_block" }
@@ -133,6 +134,133 @@ describe("Bedrock Converse thinking block binding", () => {
       ).toEqual({
         thinking: { type: "adaptive", display: "summarized", block_binding: binding },
         anthropic_beta: beta,
+      })
+    }),
+  )
+
+  it.effect("adds the thinking-updates beta only when display is updates", () =>
+    Effect.gen(function* () {
+      expect(
+        yield* fields(
+          bedrock("global.anthropic.claude-opus-5-6", { thinking: { type: "adaptive", display: "updates" } }),
+        ),
+      ).toEqual({
+        thinking: { type: "adaptive", display: "updates", block_binding: binding },
+        anthropic_beta: ["thinking-binding-controls-2026-08-01", "thinking-display-updates-2026-08-18"],
+      })
+      expect(
+        yield* fields(
+          bedrock("global.anthropic.claude-opus-4-8", { thinking: { type: "adaptive", display: "updates" } }),
+        ),
+      ).toEqual({
+        thinking: { type: "adaptive", display: "updates" },
+        anthropic_beta: ["thinking-display-updates-2026-08-18"],
+      })
+    }),
+  )
+
+  it.effect("merges and deduplicates native.anthropic_beta with required betas", () =>
+    Effect.gen(function* () {
+      expect(
+        yield* fields(
+          bedrock("global.anthropic.claude-opus-5-6", {
+            anthropic_beta: ["context-1m-2025-08-07", "thinking-binding-controls-2026-08-01"],
+            thinking: { type: "adaptive", display: "updates" },
+          }),
+        ),
+      ).toEqual({
+        thinking: { type: "adaptive", display: "updates", block_binding: binding },
+        anthropic_beta: [
+          "context-1m-2025-08-07",
+          "thinking-binding-controls-2026-08-01",
+          "thinking-display-updates-2026-08-18",
+        ],
+      })
+      expect(
+        yield* fields(
+          bedrock("global.anthropic.claude-opus-4-8", {
+            anthropic_beta: ["context-1m-2025-08-07"],
+          }),
+        ),
+      ).toEqual({
+        anthropic_beta: ["context-1m-2025-08-07"],
+      })
+    }),
+  )
+
+  it.effect("merges and deduplicates http.body anthropic_beta without merging other arrays", () =>
+    Effect.gen(function* () {
+      const send = (model: LanguageModel, generation?: GenerationOptionsFields) =>
+        Effect.gen(function* () {
+          const sent: string[] = []
+          yield* ai
+            .generate(
+              ai.request({
+                model,
+                prompt: "Say hello.",
+                cache: "none",
+                ...generation,
+              }),
+            )
+            .pipe(
+              Effect.provide(
+                dynamicResponse((input) =>
+                  Effect.sync(() => {
+                    sent.push(input.text)
+                    return input.respond("{}", { status: 400 })
+                  }),
+                ),
+              ),
+              Effect.ignore,
+            )
+          return JSON.parse(sent[0]!)
+        })
+
+      const overlayOnly = yield* send(
+        bedrock("global.anthropic.claude-opus-5-6", {
+          body: {
+            additionalModelRequestFields: {
+              anthropic_beta: ["context-1m-2025-08-07"],
+            },
+          },
+        }),
+      )
+      expect(overlayOnly.additionalModelRequestFields).toEqual({
+        thinking: { type: "adaptive", block_binding: binding },
+        anthropic_beta: ["context-1m-2025-08-07", "thinking-binding-controls-2026-08-01"],
+      })
+
+      const merged = yield* send(
+        bedrock("global.anthropic.claude-opus-5-6", {
+          anthropic_beta: ["native-beta"],
+          body: {
+            inferenceConfig: { stopSequences: ["OVERRIDE"] },
+            additionalModelRequestFields: {
+              anthropic_beta: ["context-1m-2025-08-07", "thinking-binding-controls-2026-08-01"],
+            },
+          },
+        }),
+        { stop: ["ORIGINAL"] },
+      )
+      expect(merged.additionalModelRequestFields).toEqual({
+        thinking: { type: "adaptive", block_binding: binding },
+        anthropic_beta: ["context-1m-2025-08-07", "thinking-binding-controls-2026-08-01", "native-beta"],
+      })
+      expect(merged.inferenceConfig.stopSequences).toEqual(["OVERRIDE"])
+
+      const disabled = yield* send(
+        bedrock("global.anthropic.claude-opus-5-6", {
+          body: {
+            additionalModelRequestFields: {
+              thinking: { type: "disabled" },
+              anthropic_beta: ["context-1m-2025-08-07"],
+            },
+          },
+        }),
+      )
+      expect(disabled.additionalModelRequestFields).toEqual({
+        thinking: { type: "disabled" },
+        anthropic_beta: ["context-1m-2025-08-07"],
       })
     }),
   )

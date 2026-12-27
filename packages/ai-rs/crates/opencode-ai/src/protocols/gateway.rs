@@ -13,7 +13,7 @@ use crate::api::LanguageProtocol;
 use crate::error::Result;
 use crate::schema::events::{EventStream, StreamEvent};
 use crate::schema::options::{
-    NativeMetadata, ToolSchemaSanitizer, ToolUpdateKind, deep_merge_json,
+    HttpOptions, NativeMetadata, ToolSchemaSanitizer, ToolUpdateKind, deep_merge_json,
 };
 use crate::schema::request::Request;
 use crate::schema::tools::ToolEntry;
@@ -110,6 +110,10 @@ impl LanguageProtocol for GatewayProtocol {
             body.insert(k, v);
         }
         Ok(body)
+    }
+
+    fn merge_http_body(&self, body: &mut Map<String, Value>, http: &HttpOptions) -> Result<()> {
+        self.inner.merge_http_body(body, http)
     }
 
     fn decode_stream(&self, request: &Request, response: ExecutedResponse) -> EventStream {

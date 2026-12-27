@@ -3,6 +3,7 @@ import { Base64 } from "effect/encoding"
 import { Api } from "../api.js"
 import type { EndpointInput } from "../route/endpoint.js"
 import { Protocol } from "../route/protocol.js"
+import { HttpTransport } from "../route/transport/http.js"
 import {
   AIError,
   StreamEvent,
@@ -31,6 +32,7 @@ import {
   supportsThinkingBlockBinding,
   THINKING_BINDING_BETA,
   THINKING_TITLES_BETA,
+  THINKING_UPDATES_BETA,
 } from "./utils/claude-model.js"
 import { Lifecycle } from "./utils/lifecycle.js"
 import { MistralToolID } from "./utils/mistral-tool-id.js"
@@ -539,11 +541,22 @@ const fromRequest = Effect.fn("BedrockConverse.fromRequest")(function* (
       if (options.effort !== undefined && supportsAdaptiveThinking(request.model)) return { type: "adaptive" }
     })(),
   )
-  // Converse takes Anthropic betas in the body; emit the titles beta only when requested (HIPAA orgs reject it).
-  const betas = [
+  // Converse takes Anthropic betas in the body; emit display betas only when requested (HIPAA orgs reject titles).
+  const requiredBetas = [
     ...(thinking?.block_binding === undefined ? [] : [THINKING_BINDING_BETA]),
     ...(thinking?.display === "titles" ? [THINKING_TITLES_BETA] : []),
+    ...(thinking?.display === "updates" ? [THINKING_UPDATES_BETA] : []),
   ]
+  // Merge caller `native.anthropic_beta` here because `Protocol.withNative` replaces colliding arrays.
+  const betas =
+    requiredBetas.length === 0
+      ? []
+      : [
+          ...new Set([
+            ...(Array.isArray(request.native?.anthropic_beta) ? request.native.anthropic_beta : []),
+            ...requiredBetas,
+          ]),
+        ]
   const additionalModelRequestFields = {
     ...(request.topK === undefined ? {} : { top_k: request.topK }),
     ...(thinking === undefined ? {} : { thinking }),
@@ -966,13 +979,47 @@ export const protocol = Protocol.make({
 const path = ({ body }: EndpointInput<BedrockConverseBody>) =>
   `/model/${encodeURIComponent(body.modelId)}/converse-stream`
 
+const transport = () => {
+  const http = HttpTransport.httpJson<BedrockConverseBody, BedrockEventStream.Frame>({ framing })
+  return {
+    ...http,
+    prepare: (input: Parameters<typeof http.prepare>[0]) => {
+      const bodyBetas = input.body.additionalModelRequestFields?.anthropic_beta
+      const overlay = input.request.http?.body
+      const overlayFields = overlay?.additionalModelRequestFields
+      if (
+        !Array.isArray(bodyBetas) ||
+        bodyBetas.length === 0 ||
+        !ProviderShared.isRecord(overlayFields) ||
+        !Array.isArray(overlayFields.anthropic_beta)
+      )
+        return http.prepare(input)
+      // Merge before `Send.prepareJson` overlays `http.body` (and signs it) so caller betas do not drop required betas.
+      const merged = [...new Set([...overlayFields.anthropic_beta, ...bodyBetas])]
+      return http.prepare({
+        ...input,
+        request: {
+          ...input.request,
+          http: {
+            ...input.request.http,
+            body: {
+              ...overlay,
+              additionalModelRequestFields: { ...overlayFields, anthropic_beta: merged },
+            },
+          },
+        },
+      })
+    },
+  }
+}
+
 /** The Bedrock Converse API, which any host binds with its own regional base URL and auth. */
 export const api = Api.http({
   name: "converse",
   kind: "language",
   protocol,
   path,
-  framing,
+  transport: transport(),
   capabilities: { cache: { explicit: true } },
 })
 

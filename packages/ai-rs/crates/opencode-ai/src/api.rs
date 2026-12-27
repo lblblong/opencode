@@ -258,6 +258,15 @@ pub(crate) trait LanguageProtocol: Send + Sync + 'static {
     /// Encode the canonical [`Request`] into the protocol's wire JSON object.
     fn encode_request(&self, request: &Request) -> Result<Map<String, Value>>;
 
+    /// Merge the caller's `http.body` overlay into the encoded wire body.
+    ///
+    /// Defaults to a recursive JSON object merge where `http.body` wins on conflicts; protocols
+    /// that must preserve required entries inside an overlaid array (such as Bedrock Converse's
+    /// `additionalModelRequestFields.anthropic_beta`) override this.
+    fn merge_http_body(&self, body: &mut Map<String, Value>, http: &HttpOptions) -> Result<()> {
+        http.merge_body_into(body)
+    }
+
     /// Convert a checked HTTP response stream into provider-neutral [`StreamEvent`]s.
     fn decode_stream(&self, request: &Request, response: ExecutedResponse) -> EventStream;
 

@@ -35,7 +35,8 @@ use crate::schema::messages::{
     ToolResultPart, UserContentPart,
 };
 use crate::schema::options::{
-    CacheHint, CacheTarget, ExplicitCacheCapability, NativeMetadata, NativeOptions, ReasoningEffort,
+    CacheHint, CacheTarget, ExplicitCacheCapability, HttpOptions, NativeMetadata, NativeOptions,
+    ReasoningEffort,
 };
 use crate::schema::request::Request;
 use crate::schema::tools::{ToolChoice, ToolDefinition, ToolResultContentPart, ToolResultValue};
@@ -47,6 +48,7 @@ use crate::transport::aws_eventstream::{
 const ADAPTER: &str = "bedrock-converse";
 const MIN_THINKING_BUDGET: i64 = 1_024;
 const BEDROCK_BREAKPOINT_CAP: usize = 4;
+const THINKING_UPDATES_BETA: &str = "thinking-display-updates-2026-08-18";
 
 const NATIVE_KEYS: &[&str] = &[
     "thinking",
@@ -314,6 +316,40 @@ impl LanguageProtocol for BedrockConverseProtocol {
 
     fn encode_request(&self, request: &Request) -> Result<Map<String, Value>> {
         encode_converse_request(request)
+    }
+
+    fn merge_http_body(&self, body: &mut Map<String, Value>, http: &HttpOptions) -> Result<()> {
+        let overlay_has_betas = http
+            .body_object()?
+            .and_then(|b| b.get("additionalModelRequestFields"))
+            .and_then(|f| f.get("anthropic_beta"))
+            .is_some_and(Value::is_array);
+        let body_betas = overlay_has_betas
+            .then(|| {
+                body.get("additionalModelRequestFields")
+                    .and_then(|f| f.get("anthropic_beta"))
+                    .and_then(Value::as_array)
+                    .cloned()
+            })
+            .flatten();
+        http.merge_body_into(body)?;
+        // Merge before serialization/signing so caller `http.body` betas do not drop required betas.
+        if let Some(required) = body_betas
+            && !required.is_empty()
+            && let Some(Value::Array(merged)) = body
+                .get_mut("additionalModelRequestFields")
+                .and_then(Value::as_object_mut)
+                .and_then(|f| f.get_mut("anthropic_beta"))
+        {
+            let mut deduped = Vec::with_capacity(merged.len() + required.len());
+            for item in merged.drain(..).chain(required) {
+                if !deduped.contains(&item) {
+                    deduped.push(item);
+                }
+            }
+            *merged = deduped;
+        }
+        Ok(())
     }
 
     fn decode_stream(&self, request: &Request, response: ExecutedResponse) -> EventStream {
@@ -810,8 +846,10 @@ fn encode_converse_request(request: &Request) -> Result<Map<String, Value>> {
         if t.contains_key("block_binding") {
             betas.push(Value::String(THINKING_BINDING_BETA.to_owned()));
         }
-        if t.get("display").and_then(Value::as_str) == Some("titles") {
-            betas.push(Value::String(THINKING_TITLES_BETA.to_owned()));
+        match t.get("display").and_then(Value::as_str) {
+            Some("titles") => betas.push(Value::String(THINKING_TITLES_BETA.to_owned())),
+            Some("updates") => betas.push(Value::String(THINKING_UPDATES_BETA.to_owned())),
+            _ => {}
         }
     }
     if let Some(t) = thinking {

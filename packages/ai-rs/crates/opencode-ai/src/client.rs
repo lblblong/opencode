@@ -1413,7 +1413,7 @@ fn compile_language_request(
 
     let mut body = protocol.encode_request(&resolved)?;
 
-    merged_http.merge_body_into(&mut body)?;
+    protocol.merge_http_body(&mut body, &merged_http)?;
 
     let path = resolved
         .model

@@ -60,6 +60,7 @@ The last published release is `2.5.1`. Breaking changes since `2.5.1` are marked
 
 ### Fixed
 
+- **Bedrock Converse `anthropic_beta`:** merged and deduplicated `additionalModelRequestFields.anthropic_beta` across `native.anthropic_beta`, `http.body`, and protocol-required betas (instead of overwriting in either direction, while keeping other `http.body` arrays as replacements), and emitted `thinking-display-updates-2026-08-18` when `thinking.display` is `"updates"`.
 - **Google Interactions:** unsigned `thought` and `function_call` steps no longer carry `native: { google: { interactionSignature: undefined } }`; `native` is omitted when there is no signature, matching Gemini and Rust.
 - **Gemini continuation:** ignored empty `continuationToken` values, stopped with a retryable `AIError.Provider` (`incomplete-stream`) when a `CONTINUATION` hop repeats its start token, and capped consecutive drop/EOF reconnects without a new token at 3 (matching Google Interactions and resetting on each new token, with no total hop limit).
 - **Usage cost estimation:** apply merged `http.body` overlays (`service_tier` and `speed`) when estimating `usage.cost`, matching the sent request body and Rust.
