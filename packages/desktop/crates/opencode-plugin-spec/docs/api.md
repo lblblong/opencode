@@ -1102,7 +1102,7 @@ A fixed place in the app's shell that a slot fills.
 | `"sidebar.section"` | Rendered as a custom section in the left navigation sidebar. Receives `{ server?, directory? }`. Since 1.14. |
 | `"sidebar.header"` | Compact action area in the left navigation sidebar header. Receives `{ server?, directory? }`. Since 1.15. |
 | `"sidebar.footer"` | Rendered below the session list in the left navigation sidebar, above titlebar items. Receives `{ server?, directory? }`. Since 1.21. |
-| `"window.overlay"` | A full-window overlay layer drawn above window chrome and below modals/lightboxes (for splash screens, HUDs and visual effects). Receives `{ server?, directory?, sessionId?, width?, height? }`. Since 1.14. |
+| `"window.overlay"` | A full-window overlay layer drawn above window chrome and below modals/lightboxes (for splash screens, HUDs and visual effects). Receives `{ server?, directory?, sessionId?, width?, height?, navigationSidebarWidth? }`. `navigationSidebarWidth` is the docked navigation sidebar width in logical points, zero when closed or using top tabs. Updates on layout commits, not every drag frame. Since 1.14. |
 | `"window.top"` | A full-width strip above the window body. Receives `{ server?, directory?, sessionId?, width?, height? }`. Since 1.22. |
 | `"composer.before"` | Rendered directly above the composer on session and draft routes. Receives `{ server?, directory?, sessionId?, draft }`. Since 1.22. |
 | `"composer.toolbar"` | Rendered inside the composer toolbar before its spacer. Receives `{ server?, directory?, sessionId?, compact }`. Since 1.22. |

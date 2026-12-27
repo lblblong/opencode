@@ -91,7 +91,7 @@ pub(super) fn emit_builtin_icons(o: &mut Out) {
 pub(super) fn emit_slot_props_map(o: &mut Out, c: &Contract) {
     const DEFS: &[(&str, &str)] = &[
         ("WindowEdgeSlotProps", "server?: string; directory?: string; sessionId?: string; width?: number; height?: number;"),
-        ("WindowOverlaySlotProps", "server?: string; directory?: string; sessionId?: string; width?: number; height?: number;"),
+        ("WindowOverlaySlotProps", "server?: string; directory?: string; sessionId?: string; width?: number; height?: number; navigationSidebarWidth?: number;"),
         ("SessionHeaderSlotProps", "sessionId?: string; directory?: string; server?: string; active?: boolean; compact?: boolean;"),
         ("SessionLocationMenuSlotProps", "sessionId?: string; directory?: string; server?: string; shown?: boolean;"),
         ("SessionPanelEndSlotProps", "sessionId?: string; directory?: string; server?: string; pane?: string;"),

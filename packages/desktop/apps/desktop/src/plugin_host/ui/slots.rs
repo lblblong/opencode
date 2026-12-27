@@ -394,13 +394,15 @@ pub(in crate::plugin_host) fn window_overlay_slots_impl(app: &App, p: &Pal, dims
     let (server, dir) = active_context(app);
     let (srv, dir_ref, sid) = (norm_opt_str(Some(server)), norm_opt_str(dir.as_deref()), norm_opt_str(app.active_session_id()));
     let (w, h) = (f64::from(dims[0].max(0.0)), f64::from(dims[1].max(0.0)));
-    let ph = hash_of(&(srv, dir_ref, sid, hash_f64_bits(w), hash_f64_bits(h)));
+    let sidebar = f64::from(app.sidebar_shown_w());
+    let ph = hash_of(&(srv, dir_ref, sid, hash_f64_bits(w), hash_f64_bits(h), hash_f64_bits(sidebar)));
     let props = || map([
         ("server", opt_str(srv)),
         ("directory", opt_str(dir_ref)),
         ("sessionId", opt_str(sid)),
         ("width", Data::Number(w)),
         ("height", Data::Number(h)),
+        ("navigationSidebarWidth", Data::Number(sidebar)),
     ]);
     // Positioned full-window without `.hit()`, so pointer events pass through empty areas
     // to window chrome underneath unless the plugin's own child takes input.

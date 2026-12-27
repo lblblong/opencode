@@ -10313,7 +10313,7 @@ interface SlotProps {
 }
 
 interface WindowEdgeSlotProps { server?: string; directory?: string; sessionId?: string; width?: number; height?: number; }
-interface WindowOverlaySlotProps { server?: string; directory?: string; sessionId?: string; width?: number; height?: number; }
+interface WindowOverlaySlotProps { server?: string; directory?: string; sessionId?: string; width?: number; height?: number; navigationSidebarWidth?: number; }
 interface SessionHeaderSlotProps { sessionId?: string; directory?: string; server?: string; active?: boolean; compact?: boolean; }
 interface SessionLocationMenuSlotProps { sessionId?: string; directory?: string; server?: string; shown?: boolean; }
 interface SessionPanelEndSlotProps { sessionId?: string; directory?: string; server?: string; pane?: string; }
